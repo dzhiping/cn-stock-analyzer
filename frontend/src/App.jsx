@@ -6,6 +6,27 @@ function scoreClass(score) {
   return "bad";
 }
 
+function levelClass(level) {
+  if (level === "优秀" || level === "良好") return "good";
+  if (level === "中性") return "warn";
+  if (level === "偏弱" || level === "较差") return "bad";
+  return "";
+}
+
+function stripSummaryRating(text) {
+  if (!text) return "";
+  return text.replace(/。综合评级：[^。]+$/, "");
+}
+
+function ScoreHeadline({ score, level }) {
+  return (
+    <div className="score-headline">
+      <div className={`score-value ${scoreClass(score)}`}>{score}</div>
+      {level ? <span className={`score-level ${levelClass(level)}`}>{level}</span> : null}
+    </div>
+  );
+}
+
 function formatCap(value) {
   if (value == null) return "—";
   if (value >= 1e12) return `${(value / 1e12).toFixed(2)} 万亿`;
@@ -59,8 +80,8 @@ function StockCard({ stock, type, mode = "streak", active, onSelect }) {
         <span className="chip">现价 ¥{stock.price}</span>
         <span className="chip">今日 {stock.change_pct > 0 ? "+" : ""}{stock.change_pct}%</span>
         <span className="chip">股息率 {stock.dividend_yield_pct != null ? `${stock.dividend_yield_pct}%` : "—"}</span>
-        <span className="chip">经验指数 {stock.experience_index.score}</span>
-        <span className="chip">技术指数 {stock.technical_index.score}</span>
+        <span className="chip">经验指数 {stock.experience_index.score} · {stock.experience_index.level}</span>
+        <span className="chip">技术指数 {stock.technical_index.score} · {stock.technical_index.level}</span>
       </div>
     </div>
   );
@@ -158,18 +179,18 @@ function DetailPanel({ stock, type, extra, extraLoading, extraError }) {
       <div className="score-grid">
         <div className="score-card">
           <h4>经验指数</h4>
-          <div className={`score-value ${scoreClass(exp.score)}`}>{exp.score}</div>
-          <p>{stock.experience_summary}</p>
-          <p style={{ marginTop: 8 }}>
-            动量 {formatNum(exp.momentum)} · 稳定性 {formatNum(exp.stability)} · 流动性 {formatNum(exp.liquidity)} · 20日胜率 {formatNum(exp.win_rate_20d, "%")}
+          <ScoreHeadline score={exp.score} level={exp.level} />
+          <p>{stripSummaryRating(stock.experience_summary)}</p>
+          <p className="score-breakdown" style={{ marginTop: 8 }}>
+            子项得分（0–100）动量 {formatNum(exp.momentum)} · 稳定性 {formatNum(exp.stability)} · 流动性 {formatNum(exp.liquidity)} · 20日胜率 {formatNum(exp.win_rate_20d, "%")}
           </p>
         </div>
         <div className="score-card">
           <h4>投资技术指数</h4>
-          <div className={`score-value ${scoreClass(tech.score)}`}>{tech.score}</div>
-          <p>{stock.technical_summary}</p>
-          <p style={{ marginTop: 8 }}>
-            RSI {formatNum(tech.rsi_component)} · MACD {formatNum(tech.macd_component)} · KDJ {formatNum(tech.kdj_component)} · 趋势 {formatNum(tech.trend_component)} · 量能 {formatNum(tech.volume_component)}
+          <ScoreHeadline score={tech.score} level={tech.level} />
+          <p>{stripSummaryRating(stock.technical_summary)}</p>
+          <p className="score-breakdown" style={{ marginTop: 8 }}>
+            子项得分（0–100）RSI {formatNum(tech.rsi_component)} · MACD {formatNum(tech.macd_component)} · KDJ {formatNum(tech.kdj_component)} · 趋势 {formatNum(tech.trend_component)} · 量能 {formatNum(tech.volume_component)}
           </p>
         </div>
       </div>
