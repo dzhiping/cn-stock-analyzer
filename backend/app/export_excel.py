@@ -54,8 +54,12 @@ def _build_summary_frame(data: dict) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {"项目": "数据更新时间", "值": data.get("updated_at")},
+            {"项目": "扫描上限", "值": data.get("scan_limit")},
+            {"项目": "行情列表拉取数", "值": data.get("spot_fetched")},
             {"项目": "扫描候选股票数", "值": data.get("sample_size")},
+            {"项目": "规则过滤排除数", "值": data.get("excluded_count")},
             {"项目": "有效分析股票数", "值": data.get("analyzed_count")},
+            {"项目": "分析失败数", "值": data.get("analyze_failed")},
             {"项目": "连涨榜数量", "值": len(data.get("top_gainers") or [])},
             {"项目": "连跌榜数量", "值": len(data.get("top_losers") or [])},
             {"项目": "90日涨幅榜数量", "值": len(data.get("top_90d_gainers") or [])},

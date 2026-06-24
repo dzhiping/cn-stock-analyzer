@@ -342,7 +342,7 @@ export default function App() {
       <header className="hero">
         <h1>A股连涨连跌分析</h1>
         <p>
-          扫描沪深 A 股（不含科创板），展示连续涨跌幅前十、90 日涨跌幅前二十，
+          按成交额扫描沪深 A 股活跃股票（默认约 1500 只，不含科创板），展示连续涨跌幅前十、90 日涨跌幅前二十，
           并为每只股票提供经验指数、投资技术指数、行业板块及基金持股分析。无需注册，打开即用。
         </p>
       </header>
@@ -350,7 +350,7 @@ export default function App() {
       <div className="toolbar">
         <div className="meta">
           {data
-            ? `更新时间：${data.updated_at} · 扫描 ${data.sample_size} 只 · 有效分析 ${data.analyzed_count} 只`
+            ? `更新时间：${data.updated_at} · 候选 ${data.sample_size} 只 · 有效分析 ${data.analyzed_count} 只${data.analyze_failed ? ` · 失败 ${data.analyze_failed}` : ""}`
             : "正在连接数据源…"}
         </div>
         <div className="toolbar-actions">
@@ -365,7 +365,7 @@ export default function App() {
 
       {exportInfo && <div className="export-info">{exportInfo}</div>}
 
-      {loading && !data && <div className="loading">首次加载需要 1–3 分钟，正在分析股票数据…</div>}
+      {loading && !data && <div className="loading">首次加载需要 3–8 分钟（约 1500 只股票），正在拉取 K 线并分析…</div>}
       {error && <div className="error">{error}</div>}
 
       {data && (

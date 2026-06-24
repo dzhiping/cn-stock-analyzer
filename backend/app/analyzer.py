@@ -11,16 +11,12 @@ from typing import Literal
 
 import pandas as pd
 
+from .config import CACHE_TTL_SECONDS, MAX_WORKERS, PAGE_SIZE, SCAN_LIMIT, SPOT_FETCH_WORKERS
 from .dividend import fetch_dividend_yield_pct
 from .sina_client import fetch_em_kline, fetch_kline, fetch_spot_page, fetch_tencent_qfq_kline
 from .technical import build_analysis
 
 logger = logging.getLogger(__name__)
-
-CACHE_TTL_SECONDS = 600
-MAX_WORKERS = 8
-SCAN_LIMIT = 400
-PAGE_SIZE = 80
 
 _cache: dict = {}
 _cache_lock = Lock()
@@ -44,11 +40,17 @@ def _fetch_spot() -> list[dict]:
     if cached is not None:
         return cached
 
-    rows: list[dict] = []
     pages = (SCAN_LIMIT + PAGE_SIZE - 1) // PAGE_SIZE
-    for page in range(1, pages + 1):
-        rows.extend(fetch_spot_page(page, PAGE_SIZE))
-        time.sleep(0.15)
+    rows: list[dict] = []
+
+    def fetch_page(page: int) -> list[dict]:
+        if page > 1:
+            time.sleep(0.08 * ((page - 1) % SPOT_FETCH_WORKERS))
+        return fetch_spot_page(page, PAGE_SIZE)
+
+    with ThreadPoolExecutor(max_workers=SPOT_FETCH_WORKERS) as pool:
+        for page_rows in pool.map(fetch_page, range(1, pages + 1)):
+            rows.extend(page_rows)
 
     rows.sort(key=lambda r: float(r.get("amount") or 0), reverse=True)
     rows = rows[:SCAN_LIMIT]
@@ -241,14 +243,15 @@ def _build_hist_dataframe(
     spot_turnover_pct: float | None,
 ) -> pd.DataFrame | None:
     cap_wan = _resolve_float_cap_wan(float_cap_wan, market_cap_wan)
-    em_rows = fetch_em_kline(code, datalen=90)
 
-    if len(em_rows) >= 60:
-        hist = _em_rows_to_dataframe(em_rows)
+    # Tencent qfq is fast and matches Tonghuashun-style 90d returns; try it before slow EM fallbacks.
+    tencent_rows = fetch_tencent_qfq_kline(symbol, datalen=90)
+    if len(tencent_rows) >= 60:
+        hist = _tencent_rows_to_dataframe(tencent_rows)
     else:
-        tencent_rows = fetch_tencent_qfq_kline(symbol, datalen=90)
-        if len(tencent_rows) >= 60:
-            hist = _tencent_rows_to_dataframe(tencent_rows)
+        em_rows = fetch_em_kline(code, datalen=90)
+        if len(em_rows) >= 60:
+            hist = _em_rows_to_dataframe(em_rows)
         else:
             klines = fetch_kline(symbol, datalen=90)
             hist = _sina_kline_to_dataframe(klines, float_cap_wan=cap_wan, em_rows=em_rows)
@@ -315,12 +318,14 @@ def get_rankings(limit: int = 10, return_90d_limit: int = 20) -> dict:
 
     spot_rows = _fetch_spot()
     candidates: list[dict] = []
+    excluded_count = 0
     for row in spot_rows:
         code = str(row.get("code", "")).zfill(6)
         symbol = str(row.get("symbol", ""))
         name = str(row.get("name", ""))
         volume = float(row.get("volume") or 0)
         if not symbol or not _is_valid_stock(name, code, volume):
+            excluded_count += 1
             continue
         market_cap_wan = float(row["mktcap"]) if row.get("mktcap") else None
         float_cap_wan = float(row["nmc"]) if row.get("nmc") else None
@@ -380,8 +385,12 @@ def get_rankings(limit: int = 10, return_90d_limit: int = 20) -> dict:
 
     payload = {
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "scan_limit": SCAN_LIMIT,
+        "spot_fetched": len(spot_rows),
         "sample_size": len(candidates),
+        "excluded_count": excluded_count,
         "analyzed_count": len(results),
+        "analyze_failed": len(candidates) - len(results),
         "top_gainers": _serialize_rows(gainers),
         "top_losers": _serialize_rows(losers),
         "top_90d_gainers": _serialize_rows(top_90d_gainers),
